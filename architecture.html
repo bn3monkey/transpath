@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>transpath — 구현 아키텍처 계획</title>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#1a2129; --panel2:#222b35; --line:#2d3742;
+    --fg:#e6edf3; --muted:#9aa7b4; --accent:#4ea1ff; --accent2:#7ee787;
+    --warn:#f0883e; --win:#4ea1ff; --nix:#7ee787; --code:#0b0f14;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font-family:"Segoe UI","Malgun Gothic",-apple-system,system-ui,sans-serif;
+    line-height:1.65;font-size:15px}
+  .wrap{display:grid;grid-template-columns:260px 1fr;max-width:1280px;margin:0 auto}
+  nav{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;
+    padding:24px 18px;border-right:1px solid var(--line);background:var(--panel)}
+  nav h1{font-size:17px;margin:0 0 4px}
+  nav .sub{color:var(--muted);font-size:12px;margin-bottom:20px}
+  nav a{display:block;color:var(--muted);text-decoration:none;padding:5px 10px;
+    border-radius:6px;font-size:13.5px;margin:1px 0}
+  nav a:hover{background:var(--panel2);color:var(--fg)}
+  nav .grp{color:var(--accent);font-size:11px;text-transform:uppercase;
+    letter-spacing:.08em;margin:16px 0 4px;padding-left:10px}
+  main{padding:40px 48px 120px;min-width:0}
+  header.hero{border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:32px}
+  header.hero h1{font-size:30px;margin:0 0 8px}
+  header.hero p{color:var(--muted);margin:4px 0;max-width:760px}
+  .badges{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
+  .badge{background:var(--panel2);border:1px solid var(--line);color:var(--accent2);
+    padding:3px 11px;border-radius:999px;font-size:12px;font-family:Consolas,monospace}
+  section{margin:46px 0;scroll-margin-top:20px}
+  h2{font-size:22px;border-left:3px solid var(--accent);padding-left:12px;margin:0 0 16px}
+  h3{font-size:17px;color:var(--accent2);margin:28px 0 10px}
+  p{max-width:840px}
+  code{background:var(--code);border:1px solid var(--line);padding:1.5px 6px;
+    border-radius:5px;font-family:Consolas,"D2Coding",monospace;font-size:13px;color:#ffd9a0}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:10px;
+    padding:16px 18px;overflow:auto;font-family:Consolas,"D2Coding",monospace;
+    font-size:13px;line-height:1.55}
+  pre code{background:none;border:none;padding:0;color:#cdd9e5}
+  table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}
+  th{background:var(--panel2);color:var(--accent)}
+  tr:nth-child(even) td{background:var(--panel)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:18px 22px;margin:14px 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .note{border-left:3px solid var(--warn);background:rgba(240,136,62,.08);
+    padding:12px 16px;border-radius:0 8px 8px 0;margin:14px 0}
+  .ok{border-left:3px solid var(--accent2);background:rgba(126,231,135,.07);
+    padding:12px 16px;border-radius:0 8px 8px 0;margin:14px 0}
+  .win{color:var(--win)} .nix{color:var(--nix)}
+  .tag{font-family:Consolas,monospace;font-size:12px;padding:2px 8px;border-radius:5px;
+    border:1px solid var(--line);background:var(--panel2)}
+  .arrow{color:var(--accent);font-weight:700}
+  ul{max-width:840px}
+  li{margin:4px 0}
+  .mono{font-family:Consolas,monospace}
+  footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);
+    margin-top:60px;padding-top:18px}
+  @media(max-width:900px){.wrap{grid-template-columns:1fr}nav{display:none}main{padding:24px}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <h1>transpath</h1>
+  <div class="sub">구현 아키텍처 계획</div>
+  <div class="grp">개요</div>
+  <a href="#overview">1. 목표와 범위</a>
+  <a href="#cli">2. CLI 명세</a>
+  <div class="grp">설계</div>
+  <a href="#layers">3. 레이어 아키텍처</a>
+  <a href="#tree">4. 디렉토리 구조</a>
+  <a href="#model">5. 경로 모델 &amp; 탐지</a>
+  <a href="#convert">6. 변환 알고리즘</a>
+  <a href="#clipboard">7. 클립보드 추상화</a>
+  <a href="#flow">8. 실행 흐름</a>
+  <div class="grp">엔지니어링</div>
+  <a href="#build">9. 빌드 시스템</a>
+  <a href="#test">10. 테스트 전략</a>
+  <a href="#dist">11. 배포 &amp; 무결성</a>
+  <a href="#roadmap">12. 구현 로드맵</a>
+  <a href="#decisions">13. 설계 결정 기록</a>
+</nav>
+
+<main>
+<header class="hero">
+  <h1>transpath — 구현 아키텍처 계획</h1>
+  <p>Windows 경로 ↔ Git Bash/POSIX 경로를 양방향 변환하는 단일 C++ 바이너리. PowerShell과 Git Bash를 오가며 경로를 수동으로 고치는 번거로움을 제거한다.</p>
+  <div class="badges">
+    <span class="badge">C++17</span>
+    <span class="badge">CMake</span>
+    <span class="badge">단일 바이너리</span>
+    <span class="badge">Win32 / POSIX</span>
+    <span class="badge">GoogleTest</span>
+    <span class="badge">Prebuilt + SHA256</span>
+  </div>
+</header>
+
+<!-- 1 -->
+<section id="overview">
+  <h2>1. 목표와 범위</h2>
+  <p>같은 작업 디렉토리를 PowerShell/CMD와 Git Bash에서 번갈아 사용할 때, 한쪽에서 복사한 경로를 다른 쪽에 붙여넣기 위해 손으로 형식을 바꾸는 작업을 자동화한다.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3 style="margin-top:0">설계 원칙</h3>
+      <ul>
+        <li><b>순수 코어(<code>src</code>)</b>는 OS API에 의존하지 않는다 → 양 플랫폼에서 동일 테스트.</li>
+        <li><b>OS 바인딩(<code>app/&lt;os&gt;</code>)</b>에만 클립보드/콘솔 의존성을 격리한다.</li>
+        <li><b>멱등성(idempotent)</b>: 이미 목표 형식이면 그대로 둔다.</li>
+        <li>외부 런타임 의존성 없는 <b>단일 바이너리</b>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">비목표 (Non-goals)</h3>
+      <ul>
+        <li>경로의 실제 존재 여부 검증(파일시스템 접근) 없음 — 순수 문자열 변환.</li>
+        <li>심볼릭 링크/정규화(<code>..</code> 해소) 없음.</li>
+        <li>경로가 아닌 임의 텍스트 변환 없음.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section id="cli">
+  <h2>2. CLI 명세</h2>
+  <table>
+    <tr><th>명령</th><th>입력원</th><th>동작</th><th>출력 (stdout)</th></tr>
+    <tr>
+      <td class="mono">transpath linux</td>
+      <td>클립보드</td>
+      <td>Windows 경로 → Bash 경로로 변환 후 <b>클립보드에 되쓰기</b>. 이미 Bash면 유지.</td>
+      <td class="mono"><span class="win">원본</span> <span class="arrow">-&gt;</span> <span class="nix">변환</span></td>
+    </tr>
+    <tr>
+      <td class="mono">transpath windows</td>
+      <td>클립보드</td>
+      <td>Bash 경로 → Windows 경로로 변환 후 <b>클립보드에 되쓰기</b>. 이미 Windows면 유지.</td>
+      <td class="mono"><span class="nix">원본</span> <span class="arrow">-&gt;</span> <span class="win">변환</span></td>
+    </tr>
+    <tr>
+      <td class="mono">transpath linux &lt;path&gt;</td>
+      <td>인자</td>
+      <td>인자를 Bash 경로로 변환. 이미 Bash면 그대로.</td>
+      <td class="mono"><span class="nix">변환된 경로만</span></td>
+    </tr>
+    <tr>
+      <td class="mono">transpath windows &lt;path&gt;</td>
+      <td>인자</td>
+      <td>인자를 Windows 경로로 변환. 이미 Windows면 그대로.</td>
+      <td class="mono"><span class="win">변환된 경로만</span></td>
+    </tr>
+  </table>
+  <div class="note">
+    <b>클립보드 모드</b>는 사람이 읽는 <code>원본 -&gt; 변환</code> 형식을 출력하고, 변환 결과를 클립보드에 되써서 곧바로 붙여넣을 수 있게 한다. 변환 불가 시 <code>Invalid clipboard</code>를 출력한다.<br>
+    <b>인자 모드</b>는 셸 치환(<code>VALUE=$(transpath linux 'C:\x')</code>)에 쓰이므로 <b>변환 결과 한 줄만</b> 출력한다(장식 문자열 없음).
+  </div>
+  <h3>종료 코드</h3>
+  <table>
+    <tr><th>코드</th><th>의미</th></tr>
+    <tr><td class="mono">0</td><td>성공(변환 또는 멱등 통과)</td></tr>
+    <tr><td class="mono">1</td><td>변환 실패 — 인식 불가한 경로 (클립보드 모드의 <code>Invalid clipboard</code>)</td></tr>
+    <tr><td class="mono">2</td><td>사용법 오류 — 알 수 없는 서브커맨드/인자</td></tr>
+    <tr><td class="mono">3</td><td>클립보드 접근 실패 (예: Linux에 <code>xclip/xsel/wl-clipboard</code> 미설치)</td></tr>
+  </table>
+</section>
+
+<!-- 3 -->
+<section id="layers">
+  <h2>3. 레이어 아키텍처</h2>
+  <p>의존성은 항상 안쪽(코어)을 향한다. 코어는 어떤 OS 헤더도 포함하지 않으며, 클립보드는 인터페이스(<code>IClipboard</code>)로만 코어에 노출된다.</p>
+<pre><code>            ┌─────────────────────────────────────────────────┐
+            │  app/windows            │           app/linux    │   ← OS 바인딩 계층
+            │  ───────────            │           ─────────     │     (main + 클립보드 구현)
+            │  WindowsClipboard       │   LinuxClipboard         │
+            │  (Win32 Clipboard API)  │   (xclip/xsel/wl-copy)   │
+            │            └──────┐         ┌──────┘               │
+            └───────────────────┼─────────┼──────────────────────┘
+                                ▼         ▼
+            ┌─────────────────────────────────────────────────┐
+            │                    src  (transpath_core)         │   ← 순수 코어 (OS 비의존)
+            │  IClipboard (interface) ── TranspathService       │
+            │  PathDetector ── PathConverter ── PathKind        │
+            └─────────────────────────────────────────────────┘
+                                ▲
+            ┌─────────────────────────────────────────────────┐
+            │  test  (transpath_test 라이브러리, GoogleTest)    │   ← 코어를 직접 검증
+            │  runTest(argc, argv)  →  test/runner/{win,linux}  │
+            └─────────────────────────────────────────────────┘</code></pre>
+
+  <table>
+    <tr><th>컴포넌트</th><th>위치</th><th>책임</th></tr>
+    <tr><td class="mono">transpath_core</td><td><code>src/</code></td><td>경로 탐지 + 변환 + 서비스 오케스트레이션. 정적 라이브러리.</td></tr>
+    <tr><td class="mono">IClipboard</td><td><code>src/</code></td><td>클립보드 읽기/쓰기 인터페이스(추상). 구현은 app 계층.</td></tr>
+    <tr><td class="mono">transpath (exe)</td><td><code>app/&lt;os&gt;/</code></td><td><code>main()</code> + OS별 클립보드 구현. 코어와 링크.</td></tr>
+    <tr><td class="mono">transpath_test</td><td><code>test/</code></td><td>코어 단위 테스트 묶음. <code>runTest()</code> 진입점 제공.</td></tr>
+    <tr><td class="mono">test runner</td><td><code>test/runner/&lt;os&gt;/</code></td><td>콘솔 <code>main()</code> → <code>runTest(argc, argv)</code> 호출.</td></tr>
+  </table>
+</section>
+
+<!-- 4 -->
+<section id="tree">
+  <h2>4. 디렉토리 구조</h2>
+<pre><code>transpath/
+├─ CMakeLists.txt              # 최상위: 플랫폼 감지 → 하위 추가
+├─ CLAUDE.md                   # 세션 공통 컨텍스트
+├─ architecture.html           # (본 문서)
+├─ requirement.md
+│
+├─ src/                        # ▶ transpath_core (플랫폼 비의존)
+│   ├─ CMakeLists.txt
+│   ├─ PathKind.hpp            # enum: 경로 분류
+│   ├─ PathDetector.hpp/.cpp   # 문자열 → PathKind
+│   ├─ PathConverter.hpp/.cpp  # toLinux() / toWindows()
+│   ├─ IClipboard.hpp          # 클립보드 인터페이스
+│   └─ TranspathService.hpp/.cpp  # 명령 파싱 + 변환 조립
+│
+├─ app/                        # ▶ 실행 파일 (main + OS 바인딩)
+│   ├─ linux/
+│   │   ├─ CMakeLists.txt
+│   │   ├─ main.cpp
+│   │   └─ LinuxClipboard.hpp/.cpp     # xclip/xsel/wl-clipboard
+│   └─ windows/
+│       ├─ CMakeLists.txt
+│       ├─ main.cpp
+│       └─ WindowsClipboard.hpp/.cpp   # Win32 Clipboard API
+│
+├─ test/                       # ▶ transpath_test (GoogleTest)
+│   ├─ CMakeLists.txt
+│   ├─ transpath_test.h        # void runTest(int argc, char** argv);
+│   ├─ transpath_test.cpp      # 코어 테스트 케이스
+│   └─ runner/
+│       ├─ linux/{CMakeLists.txt, main.cpp}
+│       └─ windows/{CMakeLists.txt, main.cpp}
+│
+└─ bin/                        # ▶ 산출 바이너리 (배포용)
+    ├─ linux/&lt;arch&gt;/transpath          # x86_64, aarch64 ...
+    └─ windows/&lt;arch&gt;/transpath.exe     # x64, arm64 ...</code></pre>
+  <div class="ok">요구사항의 디렉토리 규약을 그대로 따른다: 최상위 <code>CMakeLists.txt</code>가 빌드 환경(Win/Linux)에 따라 <code>app/&lt;os&gt;</code>와 <code>test/runner/&lt;os&gt;</code>를 선택 포함하고, <code>bin/&lt;os&gt;/&lt;arch&gt;</code>에 결과가 적재된다.</div>
+</section>
+
+<!-- 5 -->
+<section id="model">
+  <h2>5. 경로 모델 &amp; 탐지</h2>
+  <h3>PathKind</h3>
+<pre><code>enum class PathKind {
+    Unknown,            // 경로로 인식 불가
+    WindowsAbsolute,    // C:\Users\foo  또는  C:/Users/foo
+    WindowsUNC,         // \\server\share\foo
+    PosixDriveMsys,     // /c/Users/foo          (Git Bash / MSYS2)
+    PosixDriveWsl,      // /mnt/c/Users/foo      (WSL)
+    PosixAbsolute,      // /usr/local/bin        (드라이브 마운트 아님)
+    Relative            // foo/bar, foo\bar, ./x (구분자만 정규화)
+};</code></pre>
+  <h3>탐지 규칙 (우선순위 순)</h3>
+  <table>
+    <tr><th>PathKind</th><th>패턴 (의사 정규식)</th><th>예</th></tr>
+    <tr><td>WindowsUNC</td><td class="mono">^\\\\[^\\]+\\</td><td class="mono">\\srv\share\a</td></tr>
+    <tr><td>WindowsAbsolute</td><td class="mono">^[A-Za-z]:[\\/]</td><td class="mono">C:\Users  ·  D:/tmp</td></tr>
+    <tr><td>PosixDriveWsl</td><td class="mono">^/mnt/[A-Za-z]/</td><td class="mono">/mnt/c/Users</td></tr>
+    <tr><td>PosixDriveMsys</td><td class="mono">^/[A-Za-z]/</td><td class="mono">/c/Users</td></tr>
+    <tr><td>PosixAbsolute</td><td class="mono">^/</td><td class="mono">/usr/local/bin</td></tr>
+    <tr><td>Relative</td><td>위 어디에도 안 맞고 빈 문자열 아님</td><td class="mono">src/main.cpp</td></tr>
+    <tr><td>Unknown</td><td>빈 문자열/공백, 줄바꿈 포함 등</td><td>—</td></tr>
+  </table>
+  <div class="note">
+    <b>모호성 주의:</b> <code>/c/Users</code>는 MSYS 드라이브 마운트이자 형식상 POSIX 절대경로다. 탐지는 <b>단일 문자 첫 세그먼트(<code>/x/</code>)를 드라이브 마운트로 우선 해석</b>한다. 이 휴리스틱은 설계 결정 §13에 기록.
+  </div>
+</section>
+
+<!-- 6 -->
+<section id="convert">
+  <h2>6. 변환 알고리즘</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3 class="win" style="margin-top:0">Windows → Linux <span class="tag">toLinux()</span></h3>
+      <ol>
+        <li><code>WindowsAbsolute</code> <code>X:\...</code> → 드라이브 <code>X</code>를 소문자화, <code>/x/</code> 접두, 나머지 <code>\</code>→<code>/</code>.</li>
+        <li><code>WindowsUNC</code> <code>\\srv\share</code> → <code>//srv/share</code> (Git Bash 네트워크 경로 표기).</li>
+        <li><code>Relative</code> <code>a\b</code> → <code>a/b</code> (구분자만).</li>
+        <li>이미 <code>Posix*</code> → 그대로 반환(멱등).</li>
+      </ol>
+<pre><code>C:\Users\me\proj   ->  /c/Users/me/proj
+D:/Tmp/a           ->  /d/Tmp/a
+\\nas\share\x      ->  //nas/share/x
+/c/already         ->  /c/already   (변경 없음)</code></pre>
+    </div>
+    <div class="card">
+      <h3 class="nix" style="margin-top:0">Linux → Windows <span class="tag">toWindows()</span></h3>
+      <ol>
+        <li><code>PosixDriveMsys</code> <code>/c/...</code> → <code>C:\...</code> (드라이브 대문자, <code>/</code>→<code>\</code>).</li>
+        <li><code>PosixDriveWsl</code> <code>/mnt/c/...</code> → <code>C:\...</code>.</li>
+        <li><code>PosixAbsolute</code> <code>/usr/...</code> → 대응 드라이브 없음 → <b>변환 불가</b>(Unknown 취급).</li>
+        <li><code>Relative</code> <code>a/b</code> → <code>a\b</code>.</li>
+        <li>이미 <code>Windows*</code> → 그대로 반환(멱등).</li>
+      </ol>
+<pre><code>/c/Users/me/proj   ->  C:\Users\me\proj
+/mnt/d/Tmp/a       ->  D:\Tmp\a
+C:\already         ->  C:\already   (변경 없음)
+/usr/local/bin     ->  (변환 불가 → Invalid)</code></pre>
+    </div>
+  </div>
+  <h3>핵심 계약</h3>
+  <ul>
+    <li><b>멱등성:</b> <code>toLinux(toLinux(x)) == toLinux(x)</code>, <code>toWindows</code>도 동일.</li>
+    <li><b>왕복 안정성:</b> 드라이브 경로는 <code>toWindows(toLinux(w)) ≈ w</code> (구분자 정규화 범위 내).</li>
+    <li><b>실패 표현:</b> 변환 불가 시 <code>std::optional&lt;std::string&gt;</code> 빈 값 반환 → 호출부가 <code>Invalid</code>/exit code 처리.</li>
+    <li><b>출력 드라이브 스타일:</b> Linux 산출은 Git Bash 표준인 <code>/c/</code> (MSYS) 형식을 기본으로 한다. WSL <code>/mnt/c/</code> 입력은 인식하되 출력은 MSYS 형식 통일.</li>
+  </ul>
+<pre><code>// PathConverter 인터페이스 (src/PathConverter.hpp)
+struct PathConverter {
+    static std::optional&lt;std::string&gt; toLinux(std::string_view in);
+    static std::optional&lt;std::string&gt; toWindows(std::string_view in);
+};</code></pre>
+</section>
+
+<!-- 7 -->
+<section id="clipboard">
+  <h2>7. 클립보드 추상화</h2>
+  <p>코어는 클립보드를 인터페이스로만 안다. 실제 구현은 OS 계층(<code>app/&lt;os&gt;</code>)에 있고, <code>main()</code>이 적절한 구현을 코어 서비스에 주입(의존성 주입)한다.</p>
+<pre><code>// src/IClipboard.hpp
+struct IClipboard {
+    virtual ~IClipboard() = default;
+    virtual std::optional&lt;std::string&gt; read()  = 0;   // 실패 시 nullopt
+    virtual bool                        write(std::string_view) = 0;
+};</code></pre>
+  <table>
+    <tr><th>플랫폼</th><th>구현</th><th>메커니즘</th></tr>
+    <tr><td class="win">Windows</td><td class="mono">WindowsClipboard</td><td><code>OpenClipboard</code>/<code>GetClipboardData(CF_UNICODETEXT)</code>/<code>SetClipboardData</code>. UTF-16 ↔ UTF-8 변환.</td></tr>
+    <tr><td class="nix">Linux</td><td class="mono">LinuxClipboard</td><td>런타임에 <code>wl-copy/wl-paste</code> → <code>xclip</code> → <code>xsel</code> 순으로 탐색해 서브프로세스 실행. 모두 없으면 read/write 실패(exit 3).</td></tr>
+  </table>
+  <div class="note">인자 모드(<code>transpath linux &lt;path&gt;</code>)는 클립보드를 전혀 사용하지 않으므로, 클립보드 도구가 없는 환경(CI, headless Linux)에서도 인자 모드는 항상 동작한다.</div>
+</section>
+
+<!-- 8 -->
+<section id="flow">
+  <h2>8. 실행 흐름</h2>
+<pre><code>main(argc, argv)               // app/&lt;os&gt;/main.cpp
+   │
+   ├─ argv[1] = "linux" | "windows"  → Direction
+   │     (그 외 → 사용법 오류, exit 2)
+   │
+   ├─ argc >= 3 ?  ┌── YES: 인자 모드 ───────────────────────────┐
+   │               │  result = convert(direction, argv[2])        │
+   │               │  result ? print(result); exit 0              │
+   │               │         : print(argv[2]); exit 0   // 그대로  │
+   │               └─────────────────────────────────────────────┘
+   │
+   └── NO: 클립보드 모드
+         clip = clipboard.read()            // 실패 → exit 3
+         src  = clip
+         result = convert(direction, src)
+         result ? { clipboard.write(*result);
+                    cout &lt;&lt; src &lt;&lt; " -> " &lt;&lt; *result; exit 0 }
+                : { cout &lt;&lt; "Invalid clipboard"; exit 1 }</code></pre>
+  <p>변환 로직 <code>convert()</code>는 <code>TranspathService</code>에 있고 <code>PathDetector</code>+<code>PathConverter</code>를 조립한다. <code>main()</code>은 I/O(클립보드·콘솔·종료코드)만 담당하여 코어를 순수하게 유지한다.</p>
+</section>
+
+<!-- 9 -->
+<section id="build">
+  <h2>9. 빌드 시스템</h2>
+  <h3>최상위 CMakeLists.txt</h3>
+<pre><code>cmake_minimum_required(VERSION 3.20)
+project(transpath CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_subdirectory(src)                       # transpath_core (항상)
+
+if(WIN32)
+    add_subdirectory(app/windows)           # transpath.exe
+else()
+    add_subdirectory(app/linux)             # transpath
+endif()
+
+option(TRANSPATH_BUILD_TESTS "Build tests" ON)
+if(TRANSPATH_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(test)                  # transpath_test 라이브러리
+    if(WIN32)
+        add_subdirectory(test/runner/windows)
+    else()
+        add_subdirectory(test/runner/linux)
+    endif()
+endif()</code></pre>
+  <h3>산출물 배치</h3>
+  <p>각 app의 CMakeLists는 <code>RUNTIME_OUTPUT_DIRECTORY</code>를 <code>bin/&lt;os&gt;/&lt;arch&gt;</code>로 지정해 빌드 결과가 배포 디렉토리에 바로 적재되도록 한다. arch는 <code>CMAKE_SYSTEM_PROCESSOR</code>에서 유도.</p>
+  <h3>빌드 명령 (전역 스크립트 사용)</h3>
+<pre><code># Windows (MSVC + Ninja)   — d:\claude_config\msvc_cmake.sh
+bash d:/claude_config/msvc_cmake.sh .
+
+# Android cross-compile     — d:\claude_config\android_cmake.sh
+bash d:/claude_config/android_cmake.sh .</code></pre>
+  <div class="note">CMake 빌드 시 반드시 위 전역 래퍼 스크립트를 사용한다(사용자 글로벌 규칙). MSVC 래퍼는 <code>build/</code>에 Ninja 구성 후 빌드한다.</div>
+</section>
+
+<!-- 10 -->
+<section id="test">
+  <h2>10. 테스트 전략</h2>
+  <p><code>test/transpath_test.h</code>는 단일 진입점을 선언한다. 러너는 OS별 콘솔 <code>main()</code>일 뿐이고, 실제 케이스는 플랫폼 비의존 코어를 검증한다.</p>
+<pre><code>// test/transpath_test.h
+void runTest(int argc, char** argv);   // gtest 인자를 그대로 전달
+
+// test/transpath_test.cpp
+#include &lt;gtest/gtest.h&gt;
+void runTest(int argc, char** argv){
+    ::testing::InitGoogleTest(&amp;argc, argv);
+    /* TEST(...) 들 */
+}
+
+// test/runner/&lt;os&gt;/main.cpp
+#include "transpath_test.h"
+int main(int argc, char** argv){ runTest(argc, argv); return 0; }</code></pre>
+  <h3>커버리지 대상</h3>
+  <ul>
+    <li><b>탐지:</b> 각 <code>PathKind</code> 경계값(<code>C:\</code>, <code>C:/</code>, <code>/c/</code>, <code>/mnt/c/</code>, UNC, 상대, 빈 문자열).</li>
+    <li><b>변환:</b> 양방향 + 멱등성 + 왕복 안정성 property 테스트.</li>
+    <li><b>실패:</b> <code>/usr/local</code>→windows 변환 불가, 공백/줄바꿈 입력 → <code>Unknown</code>.</li>
+    <li><b>서비스:</b> <code>FakeClipboard</code>(<code>IClipboard</code> 테스트 더블)로 클립보드 모드 흐름 검증 — OS 의존 없이.</li>
+  </ul>
+  <p>gtest는 <code>FetchContent</code>로 가져온다(외부 설치 불필요).</p>
+</section>
+
+<!-- 11 -->
+<section id="dist">
+  <h2>11. 배포 &amp; 무결성</h2>
+  <p>GitHub Release에 OS/arch별 사전 빌드 바이너리와 체크섬을 함께 게시한다. 사용자는 자기 프로젝트의 원하는 위치에 직접 내려받는다.</p>
+  <table>
+    <tr><th>릴리스 자산</th><th>설명</th></tr>
+    <tr><td class="mono">transpath-windows-x64.exe</td><td>Windows 64-bit</td></tr>
+    <tr><td class="mono">transpath-linux-x86_64</td><td>Linux 64-bit</td></tr>
+    <tr><td class="mono">SHA256SUMS</td><td>모든 자산의 SHA-256 체크섬 목록</td></tr>
+    <tr><td class="mono">install.ps1 / install.sh</td><td>OS·arch 감지 → 다운로드 → 체크섬 검증 → 배치</td></tr>
+  </table>
+  <h3>무결성 검증 흐름</h3>
+<pre><code># PowerShell
+$h = (Get-FileHash .\transpath.exe -Algorithm SHA256).Hash
+# SHA256SUMS의 해당 줄과 대조 → 불일치 시 설치 중단
+
+# Bash
+sha256sum -c SHA256SUMS --ignore-missing</code></pre>
+  <div class="ok">CI(GitHub Actions)가 태그 push 시 각 OS 러너에서 빌드 → <code>SHA256SUMS</code> 생성 → Release에 첨부하도록 자동화한다(향후 <code>.github/workflows/release.yml</code>).</div>
+</section>
+
+<!-- 12 -->
+<section id="roadmap">
+  <h2>12. 구현 로드맵</h2>
+  <table>
+    <tr><th>단계</th><th>산출물</th><th>완료 기준</th></tr>
+    <tr><td>M1 코어</td><td><code>PathKind</code>, <code>PathDetector</code>, <code>PathConverter</code></td><td>양방향 변환 + 탐지 단위 테스트 통과</td></tr>
+    <tr><td>M2 서비스</td><td><code>TranspathService</code>, <code>IClipboard</code></td><td><code>FakeClipboard</code> 기반 흐름 테스트 통과</td></tr>
+    <tr><td>M3 Windows 앱</td><td><code>WindowsClipboard</code>, <code>app/windows/main</code></td><td>PowerShell/Git Bash에서 4개 명령 실동작</td></tr>
+    <tr><td>M4 Linux 앱</td><td><code>LinuxClipboard</code>, <code>app/linux/main</code></td><td>WSL/Linux에서 실동작, 도구 부재 시 graceful</td></tr>
+    <tr><td>M5 배포</td><td>Release 워크플로 + 체크섬 + install 스크립트</td><td>다운로드→검증→실행 end-to-end</td></tr>
+  </table>
+</section>
+
+<!-- 13 -->
+<section id="decisions">
+  <h2>13. 설계 결정 기록 (ADR 요약)</h2>
+  <div class="card">
+    <h3 style="margin-top:0">ADR-1 · 코어와 OS 바인딩 분리</h3>
+    <p>클립보드/콘솔만 <code>app/&lt;os&gt;</code>에 두고 변환 로직은 <code>src</code>에 둔다. 이유: 변환 로직이 핵심 복잡도이며 양 플랫폼에서 동일 테스트로 검증 가능해야 한다.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">ADR-2 · <code>/c/</code>를 드라이브 마운트로 우선 해석</h3>
+    <p><code>/c/Users</code>는 POSIX 절대경로이기도 하지만, transpath의 사용 맥락(Git Bash↔Windows)에서는 거의 항상 드라이브 마운트다. 단일 문자 첫 세그먼트면 드라이브로 본다. 진짜 <code>/c</code> 디렉토리를 가진 순수 Linux 사용자는 드문 예외로 간주.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">ADR-3 · Linux 산출은 MSYS(<code>/c/</code>) 형식 통일</h3>
+    <p>입력은 <code>/c/</code>와 <code>/mnt/c/</code> 모두 인식하되, <code>toLinux</code>의 출력은 Git Bash 표준 <code>/c/</code>로 통일한다. 요구사항의 주 사용 환경이 Git Bash이기 때문. (향후 <code>--wsl</code> 플래그로 확장 가능.)</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">ADR-4 · 인자 모드는 결과 한 줄만 출력</h3>
+    <p>셸 명령 치환(<code>$(...)</code>)에서 안전하게 쓰이도록 장식·후행 개행을 최소화한다. 반면 클립보드 모드는 사람이 읽는 <code>원본 -&gt; 변환</code> 형식을 쓴다.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">ADR-5 · 의존성 주입으로 클립보드 테스트 가능화</h3>
+    <p><code>TranspathService</code>가 <code>IClipboard&amp;</code>를 받아, 테스트는 <code>FakeClipboard</code>로 OS 없이 흐름을 검증한다.</p>
+  </div>
+</section>
+
+<footer>
+  transpath 구현 아키텍처 계획 · C++17 / CMake · 생성일 2026-06-01 · 본 문서는 <code>requirement.md</code>를 근거로 작성됨.
+</footer>
+</main>
+</div>
+</body>
+</html>

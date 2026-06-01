@@ -1,0 +1,21 @@
+# 빌드 출력
+/out/
+/build/
+
+# 빌드된 바이너리 (배포는 GitHub Release 로 — repo 에 커밋하지 않음)
+/bin/
+
+# generate-msvc-build-script.sh 가 생성하는 머신별 빌드 스크립트
+/script/build.sh
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+_deps/
+
+# 에디터/OS
+.vs/
+.vscode/
+*.user
+Thumbs.db
+.DS_Store
